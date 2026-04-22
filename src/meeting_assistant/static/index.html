@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Meeting Assistant - Multi-client</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; max-width: 920px; }
+    textarea, input { width: 100%; margin: 8px 0; }
+    textarea { min-height: 90px; }
+    button { padding: 10px 14px; margin-top: 8px; }
+    #log { white-space: pre-wrap; background: #f5f5f5; padding: 12px; border-radius: 8px; min-height: 120px; }
+  </style>
+</head>
+<body>
+  <h2>AI Meeting Assistant (Server tổng)</h2>
+  <p>Máy client gửi transcript đến server tổng để xử lý và nhận lại kết quả realtime.</p>
+
+  <label>Server URL</label>
+  <input id="serverUrl" value="http://localhost:8000" />
+
+  <label>Client ID (mỗi máy một ID)</label>
+  <input id="clientId" value="client-a" />
+
+  <button onclick="connectWs()">Connect WebSocket</button>
+
+  <label>Context (optional)</label>
+  <textarea id="context"></textarea>
+
+  <label>Transcript chunk</label>
+  <textarea id="text"></textarea>
+
+  <button onclick="sendChunk()">Process Chunk</button>
+
+  <h3>Realtime Log</h3>
+  <div id="log"></div>
+
+  <script>
+    let ws = null;
+
+    function appendLog(obj) {
+      const log = document.getElementById('log');
+      log.textContent = JSON.stringify(obj, null, 2) + "\n\n" + log.textContent;
+    }
+
+    function connectWs() {
+      const base = document.getElementById('serverUrl').value.trim();
+      const clientId = document.getElementById('clientId').value.trim();
+      const wsUrl = base.replace('http', 'ws') + '/ws/' + encodeURIComponent(clientId);
+      ws = new WebSocket(wsUrl);
+      ws.onmessage = (evt) => {
+        try { appendLog(JSON.parse(evt.data)); }
+        catch { appendLog({ raw: evt.data }); }
+      };
+      ws.onopen = () => appendLog({ type: 'ws_open', wsUrl });
+      ws.onclose = () => appendLog({ type: 'ws_closed' });
+    }
+
+    async function sendChunk() {
+      const base = document.getElementById('serverUrl').value.trim();
+      const clientId = document.getElementById('clientId').value.trim();
+      const context = document.getElementById('context').value;
+      const text = document.getElementById('text').value;
+      const payload = { client_id: clientId, context, text };
+
+      const res = await fetch(base + '/process', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      appendLog({ type: 'http_response', data });
+    }
+  </script>
+</body>
+</html>
